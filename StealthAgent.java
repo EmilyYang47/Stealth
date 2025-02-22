@@ -47,10 +47,8 @@ public class StealthAgent
     private Stack<Vertex> currentPlan = null;
     private Vertex nextVertexToMoveTo = null; 
     private Integer goldResourceNodeId = null;     // id of one gold deposit in game (used to lookup ResourceView from state)
-    private Map<Vertex, Float> weightNearTree = null; 
+    private Map<Vertex, Float> enemySightLocation = null; 
     private Vertex originalVertex = null; 
-    private HashSet<Vertex> enemySightLocation = new HashSet<>(); 
-
 
     public StealthAgent(int playerNum)
     {
@@ -68,16 +66,14 @@ public class StealthAgent
     public final Stack<Vertex> getCurrentPlan() { return this.currentPlan; }
     public final Vertex getNextVertexToMoveTo() { return this.nextVertexToMoveTo; } 
     public final Integer getGoldResourceNodeId() { return this.goldResourceNodeId; } 
-    public final Map<Vertex, Float> getWeightNearTree() { return this.weightNearTree; } 
     public final Vertex getOriginalVertex() { return this.originalVertex; } 
-    public final HashSet<Vertex> getEnemySightLocation() { return this.enemySightLocation; } 
+    public final Map<Vertex, Float> getEnemySightLocation() { return this.enemySightLocation; } 
 
     protected void setCurrentPlan(Stack<Vertex> newPlan) { this.currentPlan = newPlan; }
     private void setNextVertexToMoveTo(Vertex v) { this.nextVertexToMoveTo = v; } 
     private void setGoldResourceNodeId(Integer i) { this.goldResourceNodeId = i; } 
-    private void setWeightNearTree(Map<Vertex, Float> m) { this.weightNearTree = m; } 
     private void setOriginalVertex(Vertex v) { this.originalVertex = v; } 
-    private void setEnemySightLocation(HashSet<Vertex> enemySight) { this.enemySightLocation = enemySight; } 
+    private void setEnemySightLocation(Map<Vertex, Float> enemySight) { this.enemySightLocation = enemySight; } 
 
 
 
@@ -128,46 +124,13 @@ public class StealthAgent
         } 
         goldResourceNodeId = sourceIDs.iterator().next();  
 
-        // setup the weightNearTree field 
-        Map<Vertex, Float> weights = new HashMap<>(); 
-        int range = otherEnemyUnitView.getTemplateView().getRange(); 
-		for(ResourceNode.ResourceView tree : state.getResourceNodes(ResourceNode.Type.TREE)) 
-        {
-            int treex = tree.getXPosition(); 
-            int treey = tree.getYPosition(); 
-            for (int i = 1; i <= range; i++) { 
-                Set<int[]> arounds = new HashSet<>();
-                for (int j = -i; j <= i; j++) { 
-                    arounds.add(new int[] {treex + i, treey + j}); 
-                    arounds.add(new int[] {treex - i, treey + j}); 
-                }      
-                for (int j = -i+1; j <= i-1; j++) { 
-                    arounds.add(new int[] {treex + j, treey + i}); 
-                    arounds.add(new int[] {treex + j, treey - i}); 
-                }         
-                //System.out.println(treex + " " + treey + " "); 
-                //for (int[] pair : arounds) {
-                //    System.out.println("[" + pair[0] + ", " + pair[1] + "]");
-                //}
-                for (int[] around : arounds) {
-                    int currentx = around[0];
-                    int currenty = around[1]; 
-                    if (currentx >= 0  && currenty >= 0){
-                    Vertex v = new Vertex(currentx, currenty); 
-                    float newWeight = weights.getOrDefault(v, 0f) + (range + 1 - i) * 20f; 
-                    //System.out.println(treex + " " + treey + "" + i + "" + v + ": " + newWeight); 
-                    weights.put(v, newWeight); }
-                } 
-            } 
-        }      
+		// System.out.println("around enemies: " + weights); 
         // System.out.println(weights); 
 
         // get current position of friendly unit 
         UnitView myUnitView = state.getUnit(this.getMyUnitID());
         // get current position of enemy target unit 
         UnitView enemyBaseUnitView = state.getUnit(this.getEnemyBaseUnitID()); 
-        
-        this.setWeightNearTree(weights); 
         this.setGoldResourceNodeId(goldResourceNodeId); 
         this.setCurrentPlan(this.makePlan(new Vertex(myUnitView.getXPosition(), myUnitView.getYPosition()), 
                                             new Vertex(enemyBaseUnitView.getXPosition(),enemyBaseUnitView.getYPosition()), 
@@ -212,51 +175,37 @@ public class StealthAgent
             so that you implement escaping
          */ 
 
+        
 
         UnitView myUnitView = state.getUnit(this.getMyUnitID());
         Vertex myUnitVertex = new Vertex(myUnitView.getXPosition(), myUnitView.getYPosition()); 
         UnitView EnemyBaseUnitView = state.getUnit(this.getEnemyBaseUnitID()); 
-
+        //if(this.getCurrentPlan().isEmpty())
+        //{
+            // if no where to go, go to right  
+         //   this.setNextVertexToMoveTo(new Vertex(myUnitView.getXPosition() + 1, myUnitView.getYPosition()));
+         //   System.out.println("Moving to " + this.getNextVertexToMoveTo());
+        //} 
         //////// the logic need to be fixed here... and we need to avoid the enemy on our way back //////////// 
-        if(!this.getCurrentPlan().isEmpty() && this.shouldReplacePlan(state, null))
+        
+        System.out.println("Checking if need to remake"); 
+        int count = 0; 
+        while(!this.getCurrentPlan().isEmpty() && this.shouldReplacePlan(state, null) && count < 10)
         {
             // recalculate the plan 
-            HashSet<Vertex> enemySight = new HashSet<>(); 
-            int range = this.enemyChebyshevSightLimit; 
-            Set<Integer> enemyIDs = this.getOtherEnemyUnitIDs(); 
-            for (Integer enemyID : enemyIDs) { 
-                UnitView enemy = state.getUnit(enemyID); 
-                int x = enemy.getXPosition(); 
-                int y = enemy.getYPosition(); 
-
-                Set<int[]> arounds = new HashSet<>(); 
-                for (int i = 1; i <= range; i++) { 
-                for (int j = -i; j <= i; j++) { 
-                    arounds.add(new int[] {x + i, y + j}); 
-                    arounds.add(new int[] {x - i, y + j}); 
-                }      
-                for (int j = -i; j <= i; j++) { 
-                    arounds.add(new int[] {x + j, y + i}); 
-                    arounds.add(new int[] {x + j, y - i}); 
-                }  }       
-                
-
-                for (int[] around : arounds) {
-                    int newx = around[0];
-                    int  newy = around[1]; 
-                    enemySight.add(new Vertex(newx, newy)); 
-                }                   
-            } 
-            System.out.println("around enemies: " + enemySight); 
-
-            this.setEnemySightLocation(enemySight); 
+            count += 1; 
             System.out.println("remaking plan "); 
+            if (EnemyBaseUnitView == null) { 
+                this.setCurrentPlan(this.makePlan(myUnitVertex, 
+                                                this.originalVertex, 
+                                                state));   
+            } 
+            else {
             this.setCurrentPlan(this.makePlan(myUnitVertex, 
                                             new Vertex(EnemyBaseUnitView.getXPosition(),EnemyBaseUnitView.getYPosition()), 
                                             state));  
+            } 
             System.out.println("plan remade!!!!!!!!! "); 
-
-
         }  
         
         if (EnemyBaseUnitView == null) { 
@@ -270,7 +219,8 @@ public class StealthAgent
             // pop off the next element of the plan
             this.setNextVertexToMoveTo(this.getCurrentPlan().pop());
             System.out.println("Moving to " + this.getNextVertexToMoveTo());
-        }
+        } 
+
 
 
         if(this.getNextVertexToMoveTo() != null && !this.getNextVertexToMoveTo().equals(myUnitVertex)) 
@@ -365,17 +315,20 @@ public class StealthAgent
         int x = v.getXCoordinate(); 
         int y = v.getYCoordinate(); 
         Collection<Vertex> neighbors = new HashSet<>(); 
+
         for (int[] direction : directions) {
             int newx = x + direction[0];
             int newy = y + direction[1];
             
-            if (state.inBounds(newx, newy) && !(state.isResourceAt(newx, newy) && state.resourceAt(newx, newy) != this.getGoldResourceNodeId())) {
+            if (state.inBounds(newx, newy) && !(state.isResourceAt(newx, newy) && (state.resourceAt(newx, newy) != this.getGoldResourceNodeId())) ) {
                 Vertex newVertex = new Vertex(newx, newy); 
-                neighbors.add(newVertex); 
+                neighbors.add(newVertex);  
             
             } 
         } 
         return neighbors; 
+
+
 
     } 
 
@@ -404,10 +357,12 @@ public class StealthAgent
                 return parents.get(current.dst); 
             } 
             Collection<Vertex> neighbors = getNeighbors(current.dst, state, extraParams); 
+            // System.out.println(current); 
+            int count = 0; 
             for (Vertex neighbor: neighbors) { 
-                  
-                if (!(this.getEnemySightLocation().contains(neighbor))) { 
+                //System.out.println("finding neighbors"); 
                 float neighborG = getEdgeWeight(current.dst, neighbor, state, extraParams); 
+                System.out.println(neighbor + " " + neighborG); 
                 float newG = gScore.get(current.dst) + neighborG; 
                 if (newG < gScore.getOrDefault(neighbor, (float) Integer.MAX_VALUE)) { 
                     gScore.put(neighbor, newG); 
@@ -417,19 +372,18 @@ public class StealthAgent
                         parents.replace(neighbor, new Path(neighbor, neighborG + getHeuristicValue(neighbor, dst, state) - getHeuristicValue(current.dst, dst, state), old)); 
                     } else {parents.put(neighbor, new Path(neighbor, neighborG, old));} 
                 }  
-                }  else {
-                    float neighborG = getEdgeWeight(current.dst, neighbor, state, extraParams); 
-                    gScore.put(neighbor, (float) Integer.MAX_VALUE); 
-                    openSet.add(new Node(neighbor, (float) Integer.MAX_VALUE, getHeuristicValue(neighbor, dst, state))); 
-                    Path old = parents.get(current.dst); 
-                    if (parents.getOrDefault(neighbor, null) != null) {  
-                        parents.replace(neighbor, new Path(neighbor, neighborG + getHeuristicValue(neighbor, dst, state) - getHeuristicValue(current.dst, dst, state), old)); 
-                    } else {parents.put(neighbor, new Path(neighbor, neighborG, old));} 
-                    System.out.println("enemy is here!!!!!!!!!!!!!!!" + neighbor);}
             }
+            //if (count == 0) {
+                 //   Vertex neighbor = neighbors.iterator().next(); 
+                //    gScore.put(neighbor, (float) Integer.MAX_VALUE); 
+                //    openSet.add(new Node(neighbor, (float) Integer.MAX_VALUE, getHeuristicValue(neighbor, dst, state))); 
+                //    Path old = parents.get(current.dst); 
+                //    parents.put(neighbor, new Path(neighbor, (float) Integer.MAX_VALUE, old)); 
+                //    System.out.println("enemy is here!!!!!!!!!!!!!!!" + neighbor);}
+            
         } 
 
-
+        System.out.println("does not find the path"); 
         return null;
     }
 
@@ -437,41 +391,60 @@ public class StealthAgent
                                Vertex dst,
                                StateView state,
                                ExtraParams extraParams) 
-    {   // arount tree, 20f; around gold, -1f; other 5f. if overlap, add the two weights 
-        
-        float weight = this.getWeightNearTree().getOrDefault(dst, 5f);   
-        return weight; 
+    {   // closer to enemy, higher weight. going in diagonals are more expansive than going in straight directions.  
+        Set<Integer> enemyIDs = this.getOtherEnemyUnitIDs(); 
+        int dstx = dst.getXCoordinate(); 
+        int dsty = dst.getYCoordinate();    
+        float weight = 1f;        
+        for (Integer enemyID : enemyIDs) { 
+            UnitView enemy = state.getUnit(enemyID); 
+            double dist = Math.sqrt(Math.pow(dstx - enemy.getXPosition(), 2) + Math.pow(dsty - enemy.getYPosition(), 2));
+            weight += 1000000f / dist;  
+        }
+         
+        Direction direction = getDirectionToMoveTo(src, dst); 
+        if (direction.equals(Direction.NORTHEAST) || direction.equals(Direction.NORTHWEST) || direction.equals(Direction.SOUTHEAST) || direction.equals(Direction.SOUTHWEST)) { 
+            return weight * 1.3f; 
+        } 
+        return weight;  
     }
 
     public boolean shouldReplacePlan(StateView state,
                                      ExtraParams extraParams)
     {/////if (enemy next location)'s attack range covers our next step in algorithm, return true 
+    
         int range = this.enemyChebyshevSightLimit; 
         Vertex nextVertex = this.getCurrentPlan().peek(); 
         int nextx = nextVertex.getXCoordinate(); 
         int nexty = nextVertex.getYCoordinate(); 
+        System.out.println(nextVertex        );
 
         Set<int[]> arounds = new HashSet<>(); 
-        for (int j = -range - 1; j <= range + 1; j++) { 
+        for (int i = 1; i <= range + 1; i++) {
+        for (int j = -i; j <= i; j++) { 
             arounds.add(new int[] {nextx + range + 1, nexty + j}); 
             arounds.add(new int[] {nextx - range - 1, nexty + j}); 
         }      
-        for (int j = -range - 1; j <= range + 1; j++) { 
+        for (int j = -i; j <= i; j++) { 
             arounds.add(new int[] {nextx + j, nexty + range + 1}); 
             arounds.add(new int[] {nextx + j, nexty - range - 1}); 
-        }         
+        }  }        
         System.out.println(nextx + " " + nexty + " "); 
-        for (int[] pair : arounds) {
-            System.out.println("[" + pair[0] + ", " + pair[1] + "]");
-        }
+        //for (int[] pair : arounds) {
+        //    System.out.println("[" + pair[0] + ", " + pair[1] + "]");
+        //}
         for (int[] around : arounds) {
             int x = around[0];
             int  y = around[1]; 
+            System.out.println("detecting location: " + x + " " + y + " unitat " + state.unitAt(x, y) ); 
+            System.out.println(this.getOtherEnemyUnitIDs()); 
             if (this.getOtherEnemyUnitIDs().contains(state.unitAt(x, y))) { 
-                System.out.println("should replace plan"); 
+                System.out.println("should replace plan: " ); 
                 return true; 
             } 
         }      
+
+
 
         return false; 
     }
@@ -481,4 +454,10 @@ public class StealthAgent
 }
 
 //////
+/// 
+/// 
+/// 
+/// 
+/// 
+/// 
 /// 
