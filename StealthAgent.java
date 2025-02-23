@@ -180,13 +180,7 @@ public class StealthAgent
         UnitView myUnitView = state.getUnit(this.getMyUnitID());
         Vertex myUnitVertex = new Vertex(myUnitView.getXPosition(), myUnitView.getYPosition()); 
         UnitView EnemyBaseUnitView = state.getUnit(this.getEnemyBaseUnitID()); 
-        //if(this.getCurrentPlan().isEmpty())
-        //{
-            // if no where to go, go to right  
-         //   this.setNextVertexToMoveTo(new Vertex(myUnitView.getXPosition() + 1, myUnitView.getYPosition()));
-         //   System.out.println("Moving to " + this.getNextVertexToMoveTo());
-        //} 
-        //////// the logic need to be fixed here... and we need to avoid the enemy on our way back //////////// 
+       
         
         System.out.println("Checking if need to remake"); 
         int count = 0; 
@@ -194,7 +188,7 @@ public class StealthAgent
         {
             // recalculate the plan 
             count += 1; 
-            System.out.println("remaking plan "); 
+            System.out.println("remaking plan " + count); 
             if (EnemyBaseUnitView == null) { 
                 this.setCurrentPlan(this.makePlan(myUnitVertex, 
                                                 this.originalVertex, 
@@ -214,7 +208,18 @@ public class StealthAgent
                                             state));   
         } 
 
-        if(!this.getCurrentPlan().isEmpty() && (this.hasArrivedAtNextVertex(state)))
+        if(this.getCurrentPlan() == null)
+        {
+            UnitView enemyBaseUnitView = state.getUnit(this.getEnemyBaseUnitID()); 
+            Vertex original = this.getOriginalVertex();  
+            boolean notNearEnemyBase = (Math.abs(myUnitView.getXPosition() - enemyBaseUnitView.getXPosition()) > 1) && (Math.abs(myUnitView.getYPosition() - enemyBaseUnitView.getYPosition()) > 1);  
+            boolean notOriginalLocation = (myUnitView.getXPosition() != original.getXCoordinate()) || (myUnitView.getYPosition() != original.getYCoordinate());  
+
+            if (notNearEnemyBase && notOriginalLocation) {
+           this.setNextVertexToMoveTo(new Vertex(myUnitView.getXPosition() + 1, myUnitView.getYPosition()));
+           System.out.println("moving to random direction " + this.getNextVertexToMoveTo()); } 
+        } 
+        else if((this.hasArrivedAtNextVertex(state)))
         {
             // pop off the next element of the plan
             this.setNextVertexToMoveTo(this.getCurrentPlan().pop());
@@ -265,8 +270,8 @@ public class StealthAgent
         path = path.getParentPath(); } 
 
         // convert a Path into a Stack<Vertex>
-        Stack<Vertex> plan = new Stack<Vertex>();
-        while(path.getParentPath() != null)
+        Stack<Vertex> plan = new Stack<Vertex>(); 
+        while(path != null && path.getParentPath() != null)
         {
             plan.push(path.getDestination());
             path = path.getParentPath();
@@ -412,7 +417,6 @@ public class StealthAgent
     public boolean shouldReplacePlan(StateView state,
                                      ExtraParams extraParams)
     {/////if (enemy next location)'s attack range covers our next step in algorithm, return true 
-    
         int range = this.enemyChebyshevSightLimit; 
         Vertex nextVertex = this.getCurrentPlan().peek(); 
         int nextx = nextVertex.getXCoordinate(); 
@@ -422,12 +426,12 @@ public class StealthAgent
         Set<int[]> arounds = new HashSet<>(); 
         for (int i = 1; i <= range + 1; i++) {
         for (int j = -i; j <= i; j++) { 
-            arounds.add(new int[] {nextx + range + 1, nexty + j}); 
-            arounds.add(new int[] {nextx - range - 1, nexty + j}); 
+            arounds.add(new int[] {nextx + i + 1, nexty + j}); 
+            arounds.add(new int[] {nextx - i - 1, nexty + j}); 
         }      
         for (int j = -i; j <= i; j++) { 
-            arounds.add(new int[] {nextx + j, nexty + range + 1}); 
-            arounds.add(new int[] {nextx + j, nexty - range - 1}); 
+            arounds.add(new int[] {nextx + j, nexty + i + 1}); 
+            arounds.add(new int[] {nextx + j, nexty - i - 1}); 
         }  }        
         System.out.println(nextx + " " + nexty + " "); 
         //for (int[] pair : arounds) {
