@@ -20,6 +20,7 @@ import java.util.PriorityQueue; // heap in java
 import java.util.Stack; 
 import java.util.Set; 
 import java.util.List; 
+import java.util.Comparator;
 
 import edu.cwru.sepia.environment.model.state.ResourceNode;   
 
@@ -30,6 +31,7 @@ import edu.bu.pas.stealth.agents.AStarAgent.ExtraParams;    // base class for cr
 import edu.bu.pas.stealth.graph.Vertex;                     // Vertex = coordinate
 import edu.bu.pas.stealth.graph.Path;                       // see the documentation...a Path is a linked list
 import edu.bu.pas.stealth.distance.DistanceMetric;
+import java.util.Comparator;
 
 
 
@@ -361,38 +363,33 @@ public class StealthAgent
                             StateView state,
                             ExtraParams extraParams)
     {   
-        PriorityQueue<Node> openSet = new PriorityQueue<>(); // stores the explored paths, similar to the pq in dijkstra 
-        Map<Vertex, Float> gScore = new HashMap<>(); // stores the minimum estimated cost from src to each explored Vertex. Key = Vertex, Value = its estimated cost
-        Map<Vertex, Path> parents = new HashMap<>(); // stores the best path to reach corrent vertex 
-        openSet.add(new Node(src, 0f, getHeuristicValue(src, dst, state))); 
-        gScore.put(src, 0f); 
-        parents.put(src, new Path(src)); 
+        PriorityQueue<Path> openSet = new PriorityQueue<>(Comparator.comparingDouble(
+            optimalPath -> optimalPath.getTrueCost() + optimalPath.getEstimatedPathCostToGoal())); // stores the explored paths, similar to the pq in dijkstra 
+        HashSet<Vertex> visited = new HashSet<>(); // stores the minimum estimated cost from src to each explored Vertex. Key = Vertex, Value = its estimated cost
+        openSet.add(new Path(src)); 
+        visited.add(src); 
         // System.out.println("start to search for the path"); 
 
-
         while (!openSet.isEmpty()) { 
-            Node current = openSet.poll(); 
+            Path current = openSet.poll(); 
             // System.out.println(current.dst); 
-
-            if (current.dst.equals(dst)) { 
+            Vertex currentVertex = current.getDestination(); 
+            if (currentVertex.equals(dst)) { 
                 // System.out.println("Path found! " + gScore.get(current.dst)); 
-                return parents.get(current.dst); 
+                return current; 
             } 
-            Collection<Vertex> neighbors = getNeighbors(current.dst, state, extraParams); 
+            Collection<Vertex> neighbors = getNeighbors(currentVertex, state, extraParams); 
             // System.out.println(current); 
-            int count = 0; 
             for (Vertex neighbor: neighbors) { 
                 //System.out.println("finding neighbors"); 
-                float neighborG = getEdgeWeight(current.dst, neighbor, state, extraParams); 
+                float neighborG = getEdgeWeight(currentVertex, neighbor, state, extraParams); 
                 //System.out.println(neighbor + " " + neighborG); 
-                float newG = gScore.get(current.dst) + neighborG; 
-                if (newG < gScore.getOrDefault(neighbor, (float) Integer.MAX_VALUE)) { 
-                    gScore.put(neighbor, newG); 
-                    openSet.add(new Node(neighbor, newG, getHeuristicValue(neighbor, dst, state))); 
-                    Path old = parents.get(current.dst); 
-                    if (parents.getOrDefault(neighbor, null) != null) {  
-                        parents.replace(neighbor, new Path(neighbor, neighborG + getHeuristicValue(neighbor, dst, state) - getHeuristicValue(current.dst, dst, state), old)); 
-                    } else {parents.put(neighbor, new Path(neighbor, neighborG, old));} 
+                // float newG = gScore.get(currentVertex) + neighborG; 
+                if (!visited.contains(neighbor)) { 
+                    visited.add(neighbor); 
+                    float HScore = getHeuristicValue(neighbor, dst, state); 
+                    // openSet.add(new Node(neighbor, newG, getHeuristicValue(neighbor, dst, state))); 
+                    openSet.add(new Path(neighbor, neighborG, HScore, current)); 
                 }  
             }
             //if (count == 0) {
