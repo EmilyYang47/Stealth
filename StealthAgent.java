@@ -183,26 +183,31 @@ public class StealthAgent
         UnitView myUnitView = state.getUnit(this.getMyUnitID());
         Vertex myUnitVertex = new Vertex(myUnitView.getXPosition(), myUnitView.getYPosition()); 
         UnitView EnemyBaseUnitView = state.getUnit(this.getEnemyBaseUnitID()); 
-
+        Integer goldId = this.getGoldResourceNodeId(); 
+        ResourceNode.ResourceView gold = state.getResourceNode(goldId); 
        
-        
-        //System.out.println("Checking if need to remake"); 
-
         if(this.currentPlan.isEmpty() ||  this.shouldReplacePlan(state, null)) {
             // recalculate the plan 
-            //System.out.println("remaking plan "); 
+
             if (EnemyBaseUnitView == null) { 
+                System.out.println("ready for returning "); 
                 this.setCurrentPlan(this.makePlan(myUnitVertex, 
                                                     getStartingVertex(), 
                                                     state));   
             } 
+
+            else if (gold != null) { 
+                this.setCurrentPlan(this.makePlan(myUnitVertex, 
+                                                    new Vertex(gold.getXPosition(), gold.getYPosition()), 
+                                                    state));   
+            } 
+
             else { 
                 Vertex EnemyBaseVertex = new Vertex(EnemyBaseUnitView.getXPosition(), EnemyBaseUnitView.getYPosition()); 
                 this.setCurrentPlan(this.makePlan(myUnitVertex, 
                                                 new Vertex(EnemyBaseUnitView.getXPosition(),EnemyBaseUnitView.getYPosition()), 
                                                 state));  
             }
-            // System.out.println("plan remade!!!!!!!!! "); 
         }  
 
         if(!this.currentPlan.isEmpty()){
@@ -215,65 +220,20 @@ public class StealthAgent
         }
 
 
-        if(EnemyBaseUnitView != null){
+        if (gold != null) { 
+            Vertex goldVertex = new Vertex(gold.getXPosition(), gold.getYPosition()); 
+            if(DistanceMetric.chebyshevDistance(myUnitVertex, goldVertex) <= 1) { 
+                actions.put(this.getMyUnitID(),
+                            Action.createPrimitiveGather(this.getMyUnitID(), getDirectionToMoveTo(myUnitVertex, new Vertex(gold.getXPosition(), gold.getYPosition())))); 
+            } 
+        }  
+        else if(EnemyBaseUnitView != null){
             Vertex EnemyBaseVertex = new Vertex(EnemyBaseUnitView.getXPosition(), EnemyBaseUnitView.getYPosition()); 
             if(DistanceMetric.chebyshevDistance(myUnitVertex, EnemyBaseVertex) <= 1) { 
-                actions.put(this.getMyUnitID(),
+                actions.put(this.getMyUnitID(), 
                             Action.createPrimitiveAttack(this.getMyUnitID(), this.getEnemyBaseUnitID()));
             } 
         } 
-
-
-
-
-
-
-        // if(this.getCurrentPlan() == null)
-        // {
-        //     UnitView enemyBaseUnitView = state.getUnit(this.getEnemyBaseUnitID()); 
-        //     Vertex original = this.getOriginalVertex();  
-        //     boolean notNearEnemyBase = (Math.abs(myUnitView.getXPosition() - enemyBaseUnitView.getXPosition()) > 1) && (Math.abs(myUnitView.getYPosition() - enemyBaseUnitView.getYPosition()) > 1);  
-        //     boolean notOriginalLocation = (myUnitView.getXPosition() != original.getXCoordinate()) || (myUnitView.getYPosition() != original.getYCoordinate());  
-
-        //     if (notNearEnemyBase && notOriginalLocation) {
-        //    this.setNextVertexToMoveTo(new Vertex(myUnitView.getXPosition() + 1, myUnitView.getYPosition())); 
-        //    System.out.println("moving to random direction " + this.getNextVertexToMoveTo()); } 
-        // } 
-        // else if((this.hasArrivedAtNextVertex(state)))
-        // {
-        //     // pop off the next element of the plan
-        //     this.setNextVertexToMoveTo(this.getCurrentPlan().pop());
-        //     System.out.println("Moving to " + this.getNextVertexToMoveTo());
-        // } 
-
-
-
-        // if(this.getNextVertexToMoveTo() != null && !this.getNextVertexToMoveTo().equals(myUnitVertex)) 
-        // {
-        //     // try to go there
-        //     actions.put(this.getMyUnitID(),
-        //                 Action.createPrimitiveMove(this.getMyUnitID(),
-        //                                            this.getDirectionToMoveTo(myUnitVertex,
-        //                                                                      this.getNextVertexToMoveTo())));
-        // } else
-        // {
-        //     // enemy target is still alive
-        //     if(EnemyBaseUnitView != null)
-        //     {
-        //         if(Math.abs(myUnitView.getXPosition() - EnemyBaseUnitView.getXPosition()) > 1 ||
-        //            Math.abs(myUnitView.getYPosition() - EnemyBaseUnitView.getYPosition()) > 1)
-        //         {
-        //             System.err.println("ERROR: plan is empty, so we should be next to the enemy target"
-        //                 + " it seems we're not. Cannot attack enemy.");
-        //         } else
-        //         {
-        //             System.out.println("attacking enemy");
-        //             actions.put(this.getMyUnitID(),
-        //                 Action.createPrimitiveAttack(this.getMyUnitID(),
-        //                                              this.getEnemyBaseUnitID()));
-        //         }
-        //     }
-        // } 
 
         return actions;
     } 
@@ -319,7 +279,6 @@ public class StealthAgent
             this.dst = dst; 
             this.g = g; 
             this.h = h; 
-            // this.parent = parent; 
         } 
 
         // calculates the total cost estimate f of dst 
@@ -339,12 +298,14 @@ public class StealthAgent
         int x = v.getXCoordinate(); 
         int y = v.getYCoordinate(); 
         Collection<Vertex> neighbors = new HashSet<>(); 
+        Integer goldId = this.getGoldResourceNodeId(); 
+        ResourceNode.ResourceView gold = state.getResourceNode(goldId); 
 
         for (int[] direction : directions) {
             int newx = x + direction[0];
-            int newy = y + direction[1];
-            
-            if (state.inBounds(newx, newy) && !state.isResourceAt(newx, newy)) {
+            int newy = y + direction[1]; 
+            //if ((state.resourceAt(newx, newy).equals(this.getGoldResource()))) {System.out.println("there is a gold here!!! " + !(state.isResourceAt(newx, newy) && (state.resourceAt(newx, newy).equals(this.getGoldResource()))) ); } 
+            if (state.inBounds(newx, newy) && !(state.isResourceAt(newx, newy) && (gold != null) && (newx != gold.getXPosition() || newy != gold.getYPosition() ))) {
                 Vertex newVertex = new Vertex(newx, newy); 
                 neighbors.add(newVertex);  
             
@@ -388,20 +349,13 @@ public class StealthAgent
                 if (!visited.contains(neighbor)) { 
                     visited.add(neighbor); 
                     float HScore = getHeuristicValue(neighbor, dst, state); 
-                    // openSet.add(new Node(neighbor, newG, getHeuristicValue(neighbor, dst, state))); 
                     openSet.add(new Path(neighbor, neighborG, HScore, current)); 
                 }  
             }
-            //if (count == 0) {
-                 //   Vertex neighbor = neighbors.iterator().next(); 
-                //    gScore.put(neighbor, (float) Integer.MAX_VALUE); 
-                //    openSet.add(new Node(neighbor, (float) Integer.MAX_VALUE, getHeuristicValue(neighbor, dst, state))); 
-                //    Path old = parents.get(current.dst); 
-                //    parents.put(neighbor, new Path(neighbor, (float) Integer.MAX_VALUE, old)); 
-                //    System.out.println("enemy is here!!!!!!!!!!!!!!!" + neighbor);} 
+           
         } 
 
-        //System.out.println("does not find the path"); 
+        System.out.println("does not find the path"); 
         return null;
     }
 
@@ -426,10 +380,6 @@ public class StealthAgent
             } 
         }
          
-        // Direction direction = getDirectionToMoveTo(src, dst); 
-        // if (direction.equals(Direction.NORTHEAST) || direction.equals(Direction.NORTHWEST) || direction.equals(Direction.SOUTHEAST) || direction.equals(Direction.SOUTHWEST)) { 
-        //     return weight * 1.3f; 
-        // } 
         return weight;  
     }
 
@@ -454,29 +404,6 @@ public class StealthAgent
             } 
         }
          
-
-        // Set<int[]> arounds = new HashSet<>(); 
-        // for (int i = 1; i <= range + 1; i++) {
-        // for (int j = -i; j <= i; j++) { 
-        //     arounds.add(new int[] {nextx + i + 1, nexty + j}); 
-        //     arounds.add(new int[] {nextx - i - 1, nexty + j}); 
-        // }      
-        // for (int j = -i; j <= i; j++) { 
-        //     arounds.add(new int[] {nextx + j, nexty + i + 1}); 
-        //     arounds.add(new int[] {nextx + j, nexty - i - 1}); 
-        // }  }        
-        // for (int[] around : arounds) {
-        //     int x = around[0];
-        //     int  y = around[1]; 
-        //     System.out.println("detecting location: " + x + " " + y + " unitat " + state.unitAt(x, y) ); 
-        //     System.out.println(this.getOtherEnemyUnitIDs()); 
-        //     if (this.getOtherEnemyUnitIDs().contains(state.unitAt(x, y))) { 
-        //         System.out.println("should replace plan: " ); 
-        //         return true; 
-        //     } 
-        // }      
-
-
 
         return false; 
     }
